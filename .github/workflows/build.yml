@@ -3,8 +3,12 @@ name: Build Geode Mod
 on:
   workflow_dispatch:
   push:
-    branches:
-      - "**"
+    branches-ignore:
+      - built
+
+# Нужно, чтобы workflow мог положить готовый .geode в ветку "built".
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,3 +28,19 @@ jobs:
         with:
           name: mic-keypress-gd-2.2091
           path: ${{ steps.build.outputs.build-output }}
+
+      # Кладёт готовый .geode в отдельную ветку "built", чтобы его можно было
+      # забрать обычным git, без скачивания артефактов.
+      - name: Publish .geode to branch "built"
+        shell: bash
+        run: |
+          mkdir -p ../geode-out
+          cp output/*.geode ../geode-out/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan built
+          git rm -rf --quiet .
+          cp ../geode-out/*.geode .
+          git add ./*.geode
+          git commit -m "Built .geode"
+          git push --force origin built

@@ -51,85 +51,75 @@ private:
 
         m_enabled = mod->getSettingValue<bool>("enabled");
         m_keyMode = mod->getSettingValue<std::string>("output-mode") == "Windows key";
-        m_showMeter = mod->getSettingValue<bool>("show-meter");
         m_target = mod->getSettingValue<std::string>("target");
+        m_showMeter = mod->getSettingValue<bool>("show-meter");
 
-        c.ratio.store(static_cast<float>(mod->getSettingValue<double>("sensitivity")));
-        // dB -> linear approx: 10^(dB/20)
-        float minDb = static_cast<float>(mod->getSettingValue<int64_t>("min-level-db"));
-        c.minLevel.store(std::pow(10.f, minDb / 20.f));
-        c.cooldownMs.store(static_cast<int>(mod->getSettingValue<int64_t>("cooldown-ms")));
-        c.holdMs.store(static_cast<int>(mod->getSettingValue<int64_t>("hold-ms")));
-        c.extendHold.store(mod->getSettingValue<bool>("extend-hold"));
-        c.keyMode.store(m_keyMode);
-        c.vk.store(micmod::vkFromName(mod->getSettingValue<std::string>("key-name")));
+        c.ratio = static_cast<float>(mod->getSettingValue<double>("sensitivity"));
+        float db = static_cast<float>(mod->getSettingValue<int64_t>("min-level-db"));
+        c.minLevel = std::pow(10.f, db / 20.f);
+        c.cooldownMs = static_cast<int>(mod->getSettingValue<int64_t>("cooldown-ms"));
+        c.holdMs = static_cast<int>(mod->getSettingValue<int64_t>("hold-ms"));
+        c.extendHold = mod->getSettingValue<bool>("extend-hold");
+        c.keyMode = m_keyMode;
+        c.vk = micmod::vkFromName(mod->getSettingValue<std::string>("key-name"));
 
-        std::string device = mod->getSettingValue<std::string>("device");
+        auto device = mod->getSettingValue<std::string>("device");
         if (m_enabled) {
             if (!micmod::isRunning() || micmod::activeDevicePattern() != device) {
                 micmod::start(device);
             }
-        } else {
+        } else if (micmod::isRunning()) {
             micmod::stop();
         }
     }
 
     void runButtons() {
         auto& st = micmod::state();
-        auto& c = micmod::config();
-        auto now = micmod::nowMs();
+        auto count = st.clickCount.load();
+        bool newClick = count != m_seenClicks;
+        m_seenClicks = count;
 
-        std::uint32_t clicks = st.clickCount.load();
-        if (clicks != m_seenClicks) {
-            m_seenClicks = clicks;
-            if (!m_keyMode) {
-                // Game click mode
-                auto* pl = PlayLayer::get();
-                if (pl) {
-                    bool p1 = (m_target == "Player 1" || m_target == "Both");
-                    bool p2 = (m_target == "Player 2" || m_target == "Both");
-                    if (p1) pl->handleButton(true, 1, true);
-                    if (p2) pl->handleButton(true, 1, false);
-                    m_heldP1 = p1;
-                    m_heldP2 = p2;
-                    m_holding = true;
-                    m_holdLayer = pl;
-                    m_releaseAt = now + c.holdMs.load();
+        int64_t now = micmod::nowMs();
+        auto* pl = PlayLayer::get();
+
+        if (m_holding) {
+            if (!pl || pl != m_holdLayer) {
+                m_holding = false;  // уровень закрыт — игра сама сбросила ввод
+            } else {
+                if (newClick && micmod::config().extendHold.load()) {
+                    m_releaseAt = now + micmod::config().holdMs.load();
                 }
+                if (now >= m_releaseAt) releaseNow(pl);
             }
-            // keyMode already pressed in mic thread
         }
 
-        if (m_holding && now >= m_releaseAt) {
-            auto* pl = PlayLayer::get();
-            if (pl && pl == m_holdLayer) {
-                if (m_heldP1) pl->handleButton(false, 1, true);
-                if (m_heldP2) pl->handleButton(false, 1, false);
-            }
-            m_holding = false;
+        if (newClick && !m_holding && m_enabled && !m_keyMode && pl && !pl->m_isPaused) {
+            m_heldP1 = m_target != "Player 2";
+            m_heldP2 = m_target != "Player 1";
+            if (m_heldP1) pl->handleButton(true, 1, true);
+            if (m_heldP2) pl->handleButton(true, 1, false);
+            m_holding = true;
+            m_holdLayer = pl;
+            m_releaseAt = now + micmod::config().holdMs.load();
         }
     }
 
     void updateHud(float dt) {
-        m_hudTimer += dt;
-        if (m_hudTimer < 0.05f) return;
-        m_hudTimer = 0.f;
-
         auto* pl = PlayLayer::get();
         if (!pl) return;
         auto* lbl = typeinfo_cast<CCLabelBMFont*>(pl->getChildByID("mic-hud"_spr));
         if (!lbl) return;
+        bool show = m_showMeter && m_enabled;
+        lbl->setVisible(show);
+        if (!show) return;
 
-        if (!m_showMeter) {
-            lbl->setVisible(false);
-            return;
-        }
-        lbl->setVisible(true);
+        m_hudTimer += dt;
+        if (m_hudTimer < 0.08f) return;
+        m_hudTimer = 0.f;
 
         auto& st = micmod::state();
-        char buf[128];
-        bool flash = (micmod::nowMs() - st.lastClickMs.load()) < 180;
-
+        bool flash = micmod::nowMs() - st.lastClickMs.load() < 150;
+        char buf[160];
         if (!st.micOpen.load()) {
             std::snprintf(buf, sizeof(buf), "MIC: no microphone");
         } else {
