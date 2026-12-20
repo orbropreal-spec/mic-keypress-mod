@@ -1,0 +1,105 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "orbrop.mic-keypress",
+	"name": "Mic Keypress",
+	"version": "v1.0.0",
+	"developer": "OrbRop",
+	"description": "Слушает микрофон: щелчок клавиши (даже неподключённой клавиатуры) = зажатие кнопки на 100 мс.",
+	"settings": {
+		"enabled": {
+			"type": "bool",
+			"name": "Включён",
+			"description": "Слушать микрофон и реагировать на щелчки клавиш.",
+			"default": true
+		},
+		"output-mode": {
+			"type": "string",
+			"name": "Что нажимать",
+			"description": "Game click — нажатие прыжка прямо в игре (только внутри уровня). Windows key — настоящая клавиша Windows, работает и в меню, только пока окно GD в фокусе.",
+			"default": "Game click",
+			"one-of": ["Game click", "Windows key"]
+		},
+		"target": {
+			"type": "string",
+			"name": "Кто прыгает (Game click)",
+			"description": "Какому игроку отправлять нажатие в режиме Game click.",
+			"default": "Player 1",
+			"one-of": ["Player 1", "Player 2", "Both"]
+		},
+		"key-name": {
+			"type": "string",
+			"name": "Клавиша (Windows key)",
+			"description": "Space, Up, Down, Left, Right, Enter, Tab, Shift, Ctrl, F1-F12, буква или цифра.",
+			"default": "Space"
+		},
+		"hold-ms": {
+			"type": "int",
+			"name": "Удержание, мс",
+			"description": "Сколько миллисекунд держать кнопку после щелчка.",
+			"default": 100,
+			"min": 10,
+			"max": 1000,
+			"control": {
+				"input": true,
+				"slider": true
+			}
+		},
+		"extend-hold": {
+			"type": "bool",
+			"name": "Продлевать удержание",
+			"description": "Если щелчок пришёл, пока кнопка зажата, отсчёт удержания начинается заново.",
+			"default": true
+		},
+		"sensitivity": {
+			"type": "float",
+			"name": "Порог над шумом (×)",
+			"description": "Во сколько раз щелчок должен быть громче фонового шума. Меньше = чувствительнее, но больше ложных срабатываний.",
+			"default": 6.0,
+			"min": 1.5,
+			"max": 40.0,
+			"control": {
+				"input": true,
+				"slider": true
+			}
+		},
+		"min-level-db": {
+			"type": "int",
+			"name": "Минимальная громкость, дБ",
+			"description": "Тише этого уровня щелчки игнорируются (после фильтра высоких частот). Ориентир на экране: строка MIC в углу уровня.",
+			"default": -42,
+			"min": -80,
+			"max": -10,
+			"control": {
+				"input": true,
+				"slider": true
+			}
+		},
+		"cooldown-ms": {
+			"type": "int",
+			"name": "Пауза после щелчка, мс",
+			"description": "Защита от двойного срабатывания: клавиша щёлкает и при нажатии, и при отпускании.",
+			"default": 130,
+			"min": 30,
+			"max": 600,
+			"control": {
+				"input": true,
+				"slider": true
+			}
+		},
+		"device": {
+			"type": "string",
+			"name": "Микрофон",
+			"description": "Часть названия микрофона (см. лог Geode). Пусто = микрофон по умолчанию.",
+			"default": ""
+		},
+		"show-meter": {
+			"type": "bool",
+			"name": "Показывать уровень в уровне",
+			"description": "Строка MIC в левом верхнем углу: громкость, шум, порог и вспышка CLICK!. Нужна для настройки.",
+			"default": true
+		}
+	}
+}
