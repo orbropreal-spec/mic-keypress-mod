@@ -8,6 +8,13 @@
 	"version": "v1.1.0",
 	"developer": "OrbRop",
 	"description": "Listens to the microphone: a key click (even from an unplugged keyboard) presses the jump button for a short moment.",
+	"tags": [
+		"utility",
+		"gameplay"
+	],
+	"links": {
+		"source": "https://github.com/orbropreal-spec/mic-keypress-mod"
+	},
 	"settings": {
 		"enabled": {
 			"type": "bool",

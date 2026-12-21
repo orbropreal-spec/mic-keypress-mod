@@ -5,11 +5,15 @@ on:
   push:
     branches:
       - "**"
+    tags:
+      - "v*"
 
 jobs:
   build:
     name: Windows (GD 2.2091, Geode 6.1.0)
     runs-on: windows-latest
+    permissions:
+      contents: write   # нужно только для создания релиза по тегу vX.Y.Z
 
     steps:
       - uses: actions/checkout@v4
@@ -24,3 +28,10 @@ jobs:
         with:
           name: mic-keypress-gd-2.2091
           path: ${{ steps.build.outputs.build-output }}
+
+      # Тег vX.Y.Z -> GitHub-релиз с .geode: это прямая ссылка для Geode Index.
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME "${{ steps.build.outputs.build-output }}" --title "Mic Keypress $env:GITHUB_REF_NAME" --notes-file changelog.md --verify-tag
