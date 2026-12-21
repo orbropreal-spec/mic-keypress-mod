@@ -1,105 +1,25 @@
 {
-	"geode": "6.1.0",
-	"gd": {
-		"win": "2.2091"
-	},
-	"id": "orbrop.mic-keypress",
-	"name": "Mic Keypress",
-	"version": "v1.0.0",
-	"developer": "OrbRop",
-	"description": "Слушает микрофон: щелчок клавиши (даже неподключённой клавиатуры) = зажатие кнопки на 100 мс.",
-	"settings": {
-		"enabled": {
-			"type": "bool",
-			"name": "Включён",
-			"description": "Слушать микрофон и реагировать на щелчки клавиш.",
-			"default": true
-		},
-		"output-mode": {
-			"type": "string",
-			"name": "Что нажимать",
-			"description": "Game click — нажатие прыжка прямо в игре (только внутри уровня). Windows key — настоящая клавиша Windows, работает и в меню, только пока окно GD в фокусе.",
-			"default": "Game click",
-			"one-of": ["Game click", "Windows key"]
-		},
-		"target": {
-			"type": "string",
-			"name": "Кто прыгает (Game click)",
-			"description": "Какому игроку отправлять нажатие в режиме Game click.",
-			"default": "Player 1",
-			"one-of": ["Player 1", "Player 2", "Both"]
-		},
-		"key-name": {
-			"type": "string",
-			"name": "Клавиша (Windows key)",
-			"description": "Space, Up, Down, Left, Right, Enter, Tab, Shift, Ctrl, F1-F12, буква или цифра.",
-			"default": "Space"
-		},
-		"hold-ms": {
-			"type": "int",
-			"name": "Удержание, мс",
-			"description": "Сколько миллисекунд держать кнопку после щелчка.",
-			"default": 100,
-			"min": 10,
-			"max": 1000,
-			"control": {
-				"input": true,
-				"slider": true
-			}
-		},
-		"extend-hold": {
-			"type": "bool",
-			"name": "Продлевать удержание",
-			"description": "Если щелчок пришёл, пока кнопка зажата, отсчёт удержания начинается заново.",
-			"default": true
-		},
-		"sensitivity": {
-			"type": "float",
-			"name": "Порог над шумом (×)",
-			"description": "Во сколько раз щелчок должен быть громче фонового шума. Меньше = чувствительнее, но больше ложных срабатываний.",
-			"default": 6.0,
-			"min": 1.5,
-			"max": 40.0,
-			"control": {
-				"input": true,
-				"slider": true
-			}
-		},
-		"min-level-db": {
-			"type": "int",
-			"name": "Минимальная громкость, дБ",
-			"description": "Тише этого уровня щелчки игнорируются (после фильтра высоких частот). Ориентир на экране: строка MIC в углу уровня.",
-			"default": -42,
-			"min": -80,
-			"max": -10,
-			"control": {
-				"input": true,
-				"slider": true
-			}
-		},
-		"cooldown-ms": {
-			"type": "int",
-			"name": "Пауза после щелчка, мс",
-			"description": "Защита от двойного срабатывания: клавиша щёлкает и при нажатии, и при отпускании.",
-			"default": 130,
-			"min": 30,
-			"max": 600,
-			"control": {
-				"input": true,
-				"slider": true
-			}
-		},
-		"device": {
-			"type": "string",
-			"name": "Микрофон",
-			"description": "Часть названия микрофона (см. лог Geode). Пусто = микрофон по умолчанию.",
-			"default": ""
-		},
-		"show-meter": {
-			"type": "bool",
-			"name": "Показывать уровень в уровне",
-			"description": "Строка MIC в левом верхнем углу: громкость, шум, порог и вспышка CLICK!. Нужна для настройки.",
-			"default": true
-		}
-	}
+  "geode": "6.1.0",
+  "gd": { "win": "2.2091" },
+  "id": "orbrop.mic-keypress",
+  "name": "Mic Keypress",
+  "version": "v1.1.0",
+  "developer": "OrbRop",
+  "description": "Listens to the microphone: a key click (even from an unplugged keyboard) presses the jump button for a short moment.",
+  "settings": {
+    "enabled": { "type": "bool", "name": "Enabled", "description": "Listen to the microphone and react to key clicks.", "default": true },
+    "output-mode": { "type": "string", "name": "Output", "description": "Game click: presses jump inside the game (levels only). Windows key: sends a real keyboard key, works in menus too, but only while the GD window is focused.", "default": "Game click", "one-of": ["Game click", "Windows key"] },
+    "target": { "type": "string", "name": "Player (Game click)", "description": "Which player gets the press in Game click mode.", "default": "Player 1", "one-of": ["Player 1", "Player 2", "Both"] },
+    "key-name": { "type": "string", "name": "Key (Windows key)", "description": "Space, Up, Down, Left, Right, Enter, Tab, Shift, Ctrl, F1-F12, a letter or a digit.", "default": "Space" },
+    "hold-ms": { "type": "int", "name": "Hold time (ms)", "description": "How long the button is held after a click.", "default": 100, "min": 10, "max": 1000, "control": { "input": true, "slider": true } },
+    "extend-hold": { "type": "bool", "name": "Extend hold", "description": "If a click arrives while the button is held, the hold timer restarts.", "default": true },
+    "sensitivity": { "type": "float", "name": "Threshold (x noise)", "description": "How many times louder than the background noise a click must be. Lower = more sensitive, but more false clicks.", "default": 4.0, "min": 1.5, "max": 40.0, "control": { "input": true, "slider": true } },
+    "min-level-db": { "type": "int", "name": "Minimum level (dB)", "description": "Clicks quieter than this are ignored. Compare with the peak value in the MIC line shown in the level.", "default": -52, "min": -80, "max": -10, "control": { "input": true, "slider": true } },
+    "sharpness": { "type": "float", "name": "Sharpness (x)", "description": "A click must be this many times louder than the sound a few ms before it. Higher ignores voice and music. 1 = off.", "default": 2.5, "min": 1.0, "max": 10.0, "control": { "input": true, "slider": true } },
+    "confirm-ms": { "type": "int", "name": "Decay check (ms)", "description": "After a click-like jump the mod waits this long and checks that the sound dies down fast, like a real click. Rejects voice and music. 0 = off (about 6 ms faster).", "default": 6, "min": 0, "max": 20, "control": { "input": true, "slider": true } },
+    "filter-hz": { "type": "int", "name": "Filter (Hz)", "description": "High-pass filter. Cuts desk thumps, rumble and low voices; key clicks are well above it.", "default": 1500, "min": 300, "max": 6000, "control": { "input": true, "slider": true } },
+    "cooldown-ms": { "type": "int", "name": "Pause after click (ms)", "description": "Prevents double triggers: a key clicks both when pressed and when released.", "default": 130, "min": 30, "max": 600, "control": { "input": true, "slider": true } },
+    "device": { "type": "string", "name": "Microphone", "description": "Part of the microphone name (see the Geode log). Empty = default microphone.", "default": "" },
+    "show-meter": { "type": "bool", "name": "Show meter in level", "description": "MIC line in the top left corner: loudness, noise, threshold and a CLICK! flash. Useful for tuning.", "default": true }
+  }
 }
