@@ -1,17 +1,24 @@
 # Mic Keypress
 
-Мод слушает микрофон и ловит **щелчок клавиши**. Клавиатуру подключать не нужно: стучишь по неподключённой клаве рядом с микрофоном, мод слышит щелчок и **зажимает кнопку на 100 мс**.
+Listens to your **microphone** and catches the **click of a key**. No keyboard needs to be plugged in: tap an unplugged keyboard next to the microphone and the mod presses the jump button for a short moment (100 ms by default).
 
-## Как пользоваться
+## How to use
 
-1. Разреши классическим приложениям доступ к микрофону: *Параметры Windows → Конфиденциальность → Микрофон*.
-2. Зайди в уровень. В левом верхнем углу появится строка `MIC ...` с уровнем звука, шумом и порогом.
-3. Нажми клавишу на неподключённой клавиатуре. На строке должно мигнуть `CLICK!` и персонаж прыгнет.
-4. Если щелчки не ловятся, уменьши «Порог над шумом» или «Минимальную громкость». Если срабатывает на лишние звуки, увеличь.
+1. Allow desktop apps to use the microphone: *Windows Settings -> Privacy -> Microphone*.
+2. Enter a level. A `MIC ...` line appears in the top left corner: the loudest recent sound, the noise level and the threshold (all in dB).
+3. Press a key on the unplugged keyboard. `CLICK!` should flash on that line and the player jumps.
+4. If clicks are missed, lower **Threshold** or **Minimum level**. If it reacts to other sounds, raise them, or raise **Sharpness**.
 
-## Режимы
+## How clicks are found
 
-- **Game click**: нажатие прыжка прямо в игре, работает внутри уровня.
-- **Windows key**: настоящая клавиша Windows (по умолчанию Space), работает и в меню, но только пока окно GD в фокусе.
+- A high-pass filter removes desk thumps and rumble.
+- Sound is measured every millisecond and compared with the background noise of the last 60 ms, so a rising noise level does not cause false clicks.
+- A click must appear suddenly and then fade fast. Voice and music usually do not, and are ignored (**Sharpness**, **Decay check**).
+- Headphones help a lot: GD music coming out of speakers can be heard by the microphone.
 
-Клавиша щёлкает и при нажатии, и при отпускании. Чтобы отпускание не засчитывалось вторым нажатием, есть «Паузу после щелчка» (по умолчанию 130 мс) и защита по громкости.
+## Modes
+
+- **Game click**: presses jump directly in the game, works inside levels.
+- **Windows key**: sends a real keyboard key (Space by default), works in menus too, but only while the GD window is focused.
+
+A key clicks both when pressed and when released. **Pause after click** (130 ms by default) stops the release from counting as a second press.

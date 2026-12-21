@@ -11,6 +11,8 @@
 #include <mutex>
 #include <thread>
 
+#include "ClickDetector.hpp"
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -35,6 +37,7 @@ std::mutex g_controlMutex;
 std::string g_devicePattern;
 std::shared_ptr<std::atomic<bool>> g_stopFlag;
 std::thread g_thread;
+std::atomic<std::int64_t> g_lastFailMs{0};  // когда микрофон не открылся (пауза перед повтором)
 
 void logMsg(int level, char const* fmt, ...) {
     if (!g_logger) return;
@@ -54,48 +57,15 @@ std::int64_t nowMsImpl() {
 
 #ifdef _WIN32
 
-// High-pass filter (simple one-pole) to reduce low-frequency noise / room rumble.
-struct HpFilter {
-    float a = 0.f;
-    float prevX = 0.f;
-    float prevY = 0.f;
-    void setCutoff(float sampleRate, float cutoffHz) {
-        float rc = 1.f / (2.f * 3.14159265f * cutoffHz);
-        float dt = 1.f / sampleRate;
-        a = rc / (rc + dt);
-    }
-    float process(float x) {
-        float y = a * (prevY + x - prevX);
-        prevX = x;
-        prevY = y;
-        return y;
-    }
-};
-
-void pressVk(int vk) {
-    INPUT in[2] = {};
-    in[0].type = INPUT_KEYBOARD;
-    in[0].ki.wVk = static_cast<WORD>(vk);
-    in[1].type = INPUT_KEYBOARD;
-    in[1].ki.wVk = static_cast<WORD>(vk);
-    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(2, in, sizeof(INPUT));
+void sendKey(int vk, bool down) {
+    INPUT in = {};
+    in.type = INPUT_KEYBOARD;
+    in.ki.wVk = static_cast<WORD>(vk);
+    if (!down) in.ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(1, &in, sizeof(INPUT));
 }
 
-void holdVk(int vk, int ms) {
-    INPUT down = {};
-    down.type = INPUT_KEYBOARD;
-    down.ki.wVk = static_cast<WORD>(vk);
-    SendInput(1, &down, sizeof(INPUT));
-    Sleep(static_cast<DWORD>(std::max(1, ms)));
-    INPUT up = {};
-    up.type = INPUT_KEYBOARD;
-    up.ki.wVk = static_cast<WORD>(vk);
-    up.ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(1, &up, sizeof(INPUT));
-}
-
-uint32_t findDeviceId(std::string const& pattern) {
+UINT findDeviceId(std::string const& pattern) {
     UINT n = waveInGetNumDevs();
     if (n == 0) return WAVE_MAPPER;
     if (pattern.empty()) return WAVE_MAPPER;
@@ -120,119 +90,163 @@ uint32_t findDeviceId(std::string const& pattern) {
     return WAVE_MAPPER;
 }
 
+// Драйвер ставит WHDR_DONE из другого потока, поэтому читаем через volatile.
+bool isDone(WAVEHDR const& h) {
+    return (*reinterpret_cast<volatile DWORD const*>(&h.dwFlags) & WHDR_DONE) != 0;
+}
+
 void micThreadMain(std::shared_ptr<std::atomic<bool>> stop, std::string devicePattern) {
-    constexpr int SAMPLE_RATE = 16000;
-    constexpr int CHANNELS = 1;
-    constexpr int BITS = 16;
-    constexpr int BLOCK_MS = 20;
-    constexpr int BLOCK_SAMPLES = SAMPLE_RATE * BLOCK_MS / 1000;
-    constexpr int BLOCK_BYTES = BLOCK_SAMPLES * (BITS / 8) * CHANNELS;
-    constexpr int NUM_BUFFERS = 4;
+    constexpr int NUM_BUFFERS = 16;
+    constexpr int BLOCK_MS = 5;  // маленькие блоки = маленькая задержка
+    constexpr int kRates[] = {48000, 44100, 16000};
+
+    auto fail = [&]() {
+        g_state.micOpen.store(false);
+        g_lastFailMs.store(nowMsImpl());
+        stop->store(true);  // isRunning() станет false, мод попробует снова через паузу
+    };
 
     UINT deviceId = findDeviceId(devicePattern);
 
-    WAVEFORMATEX fmt{};
-    fmt.wFormatTag = WAVE_FORMAT_PCM;
-    fmt.nChannels = CHANNELS;
-    fmt.nSamplesPerSec = SAMPLE_RATE;
-    fmt.wBitsPerSample = BITS;
-    fmt.nBlockAlign = CHANNELS * (BITS / 8);
-    fmt.nAvgBytesPerSec = SAMPLE_RATE * fmt.nBlockAlign;
+    // Событие: Windows будит поток, как только заполнен очередной блок (без опроса через Sleep).
+    HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!ev) {
+        logMsg(2, "CreateEvent failed");
+        fail();
+        return;
+    }
 
+    // Чем выше частота, тем лучше слышен щелчок: пробуем 48, 44.1 и 16 кГц.
     HWAVEIN hWave = nullptr;
-    MMRESULT openRes = waveInOpen(&hWave, deviceId, &fmt, 0, 0, CALLBACK_NULL);
+    int rate = 0;
+    MMRESULT openRes = MMSYSERR_ERROR;
+    for (int r : kRates) {
+        WAVEFORMATEX fmt{};
+        fmt.wFormatTag = WAVE_FORMAT_PCM;
+        fmt.nChannels = 1;
+        fmt.nSamplesPerSec = static_cast<DWORD>(r);
+        fmt.wBitsPerSample = 16;
+        fmt.nBlockAlign = 2;
+        fmt.nAvgBytesPerSec = static_cast<DWORD>(r) * 2;
+        openRes = waveInOpen(&hWave, deviceId, &fmt, reinterpret_cast<DWORD_PTR>(ev), 0, CALLBACK_EVENT);
+        if (openRes == MMSYSERR_NOERROR) {
+            rate = r;
+            break;
+        }
+        logMsg(1, "waveInOpen at %d Hz failed: %u", r, static_cast<unsigned>(openRes));
+        hWave = nullptr;
+    }
     if (openRes != MMSYSERR_NOERROR) {
-        logMsg(2, "waveInOpen failed: %u", openRes);
-        g_state.micOpen.store(false);
+        logMsg(2, "Could not open the microphone (check Windows privacy settings for the microphone)");
+        CloseHandle(ev);
+        fail();
         return;
     }
     g_state.micOpen.store(true);
-    logMsg(0, "Microphone opened (device %u, %d Hz)", deviceId, SAMPLE_RATE);
+    logMsg(0, "Microphone opened (device %u, %d Hz, %d ms blocks)", deviceId, rate, BLOCK_MS);
 
-    std::vector<std::vector<char>> buffers(NUM_BUFFERS, std::vector<char>(BLOCK_BYTES));
+    const int blockSamples = rate * BLOCK_MS / 1000;
+    const int blockBytes = blockSamples * 2;
+    std::vector<std::vector<std::int16_t>> buffers(NUM_BUFFERS, std::vector<std::int16_t>(blockSamples));
     std::vector<WAVEHDR> headers(NUM_BUFFERS);
 
-    for (int i = 0; i < NUM_BUFFERS; ++i) {
+    bool ok = true;
+    int prepared = 0;
+    for (int i = 0; i < NUM_BUFFERS && ok; ++i) {
         headers[i] = {};
-        headers[i].lpData = buffers[i].data();
-        headers[i].dwBufferLength = BLOCK_BYTES;
-        waveInPrepareHeader(hWave, &headers[i], sizeof(WAVEHDR));
-        waveInAddBuffer(hWave, &headers[i], sizeof(WAVEHDR));
+        headers[i].lpData = reinterpret_cast<LPSTR>(buffers[i].data());
+        headers[i].dwBufferLength = static_cast<DWORD>(blockBytes);
+        if (waveInPrepareHeader(hWave, &headers[i], sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+            logMsg(2, "waveInPrepareHeader failed");
+            ok = false;
+            break;
+        }
+        ++prepared;
+        if (waveInAddBuffer(hWave, &headers[i], sizeof(WAVEHDR)) != MMSYSERR_NOERROR) {
+            logMsg(2, "waveInAddBuffer failed");
+            ok = false;
+        }
     }
-    waveInStart(hWave);
+    if (ok && waveInStart(hWave) != MMSYSERR_NOERROR) {
+        logMsg(2, "waveInStart failed");
+        ok = false;
+    }
+    if (!ok) fail();
 
-    HpFilter hp;
-    hp.setCutoff(static_cast<float>(SAMPLE_RATE), 800.f); // high-pass ~800 Hz for key clicks
+    ClickDetector det(static_cast<float>(rate));
+    std::vector<float> fbuf(blockSamples);
 
-    float noiseFloor = 0.002f; // linear
-    float alphaNoise = 0.05f;  // slow adapt
-    std::int64_t lastClick = 0;
+    // Клавиша Windows: нажали при щелчке, отпустим по таймеру (без Sleep, звук не пропадает).
+    bool keyDown = false;
+    int keyVk = 0;
+    std::int64_t keyReleaseAt = 0;
 
-    while (!stop->load()) {
-        // Find a filled buffer
-        bool got = false;
-        for (int i = 0; i < NUM_BUFFERS; ++i) {
-            if (headers[i].dwFlags & WHDR_DONE) {
-                // Process samples
-                int16_t const* samples = reinterpret_cast<int16_t const*>(buffers[i].data());
-                float sumSq = 0.f;
-                for (int s = 0; s < BLOCK_SAMPLES; ++s) {
-                    float x = samples[s] / 32768.f;
-                    float y = hp.process(x);
-                    sumSq += y * y;
-                }
-                float rms = std::sqrt(sumSq / BLOCK_SAMPLES);
-                float levelDb = 20.f * std::log10(std::max(rms, 1e-8f));
+    auto onClick = [&](float peakDb, float thrDb) {
+        auto now = nowMsImpl();
+        g_state.lastClickMs.store(now);
+        g_state.clickCount.fetch_add(1);
 
-                // Update noise floor when quiet
-                float ratio = g_config.ratio.load();
-                float minLevel = g_config.minLevel.load();
-                if (rms < noiseFloor * 1.5f) {
-                    noiseFloor = (1.f - alphaNoise) * noiseFloor + alphaNoise * rms;
-                }
-                float threshold = std::max(noiseFloor * ratio, minLevel);
-                float thresholdDb = 20.f * std::log10(std::max(threshold, 1e-8f));
-                float floorDb = 20.f * std::log10(std::max(noiseFloor, 1e-8f));
-
-                g_state.levelDb.store(levelDb);
-                g_state.floorDb.store(floorDb);
-                g_state.thresholdDb.store(thresholdDb);
-
-                auto now = nowMsImpl();
-                int cooldown = g_config.cooldownMs.load();
-                if (rms >= threshold && (now - lastClick) >= cooldown) {
-                    lastClick = now;
-                    g_state.lastClickMs.store(now);
-                    g_state.clickCount.fetch_add(1);
-
-                    if (g_config.keyMode.load()) {
-                        int vk = g_config.vk.load();
-                        int hold = g_config.holdMs.load();
-                        // Fire-and-forget hold in this thread is ok for keyMode
-                        holdVk(vk, hold);
-                    }
-                    logMsg(0, "CLICK! level=%.1f thr=%.1f", levelDb, thresholdDb);
-                }
-
-                // Re-queue buffer
-                headers[i].dwFlags = 0;
-                headers[i].dwBytesRecorded = 0;
-                waveInAddBuffer(hWave, &headers[i], sizeof(WAVEHDR));
-                got = true;
-                break;
+        if (g_config.keyMode.load()) {
+            int hold = g_config.holdMs.load();
+            if (keyDown) {
+                if (g_config.extendHold.load()) keyReleaseAt = now + hold;
+            } else {
+                keyVk = g_config.vk.load();
+                sendKey(keyVk, true);
+                keyDown = true;
+                keyReleaseAt = now + hold;
             }
         }
-        if (!got) {
-            Sleep(2);
+        logMsg(0, "CLICK! peak=%.1f dB thr=%.1f dB", peakDb, thrDb);
+    };
+
+    int next = 0;  // блоки обрабатываем строго по порядку очереди
+    int addFailures = 0;
+
+    while (ok && !stop->load()) {
+        WaitForSingleObject(ev, 5);  // 5 мс: и сигнал о данных, и таймер отпускания клавиши
+
+        DetectorParams p;
+        p.ratio = g_config.ratio.load();
+        p.minLevel = g_config.minLevel.load();
+        p.sharpness = g_config.sharpness.load();
+        p.cooldownMs = g_config.cooldownMs.load();
+        p.filterHz = static_cast<float>(g_config.filterHz.load());
+        p.confirmMs = g_config.confirmMs.load();
+
+        for (int guard = 0; guard < NUM_BUFFERS && isDone(headers[next]); ++guard) {
+            WAVEHDR& h = headers[next];
+            int n = std::min(blockSamples, static_cast<int>(h.dwBytesRecorded / 2));
+            for (int i = 0; i < n; ++i) fbuf[i] = buffers[next][i] / 32768.f;
+            det.process(fbuf.data(), n, p, onClick);
+
+            // Важно: флаги не трогаем (WHDR_PREPARED должен остаться), иначе Windows вернёт WAVERR_UNPREPARED.
+            h.dwBytesRecorded = 0;
+            MMRESULT r = waveInAddBuffer(hWave, &h, sizeof(WAVEHDR));
+            if (r != MMSYSERR_NOERROR && addFailures++ < 3) {
+                logMsg(2, "waveInAddBuffer failed: %u", static_cast<unsigned>(r));
+            }
+            next = (next + 1) % NUM_BUFFERS;
+        }
+
+        g_state.levelDb.store(det.levelDb());
+        g_state.floorDb.store(det.floorDb());
+        g_state.thresholdDb.store(det.thresholdDb());
+
+        if (keyDown && nowMsImpl() >= keyReleaseAt) {
+            sendKey(keyVk, false);
+            keyDown = false;
         }
     }
 
+    if (keyDown) sendKey(keyVk, false);
     waveInStop(hWave);
     waveInReset(hWave);
-    for (int i = 0; i < NUM_BUFFERS; ++i) {
+    for (int i = 0; i < prepared; ++i) {
         waveInUnprepareHeader(hWave, &headers[i], sizeof(WAVEHDR));
     }
     waveInClose(hWave);
+    CloseHandle(ev);
     g_state.micOpen.store(false);
     logMsg(0, "Microphone closed");
 }
@@ -247,23 +261,24 @@ State& state() { return g_state; }
 std::int64_t nowMs() { return nowMsImpl(); }
 
 int vkFromName(std::string const& name) {
+    // Коды виртуальных клавиш Windows записаны числами, чтобы файл не зависел от windows.h.
     std::string n = name;
     std::transform(n.begin(), n.end(), n.begin(),
                    [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     if (n == "SPACE" || n.empty()) return 0x20;
-    if (n == "UP") return VK_UP;
-    if (n == "DOWN") return VK_DOWN;
-    if (n == "LEFT") return VK_LEFT;
-    if (n == "RIGHT") return VK_RIGHT;
-    if (n == "ENTER" || n == "RETURN") return VK_RETURN;
-    if (n == "TAB") return VK_TAB;
-    if (n == "SHIFT") return VK_SHIFT;
-    if (n == "CTRL" || n == "CONTROL") return VK_CONTROL;
+    if (n == "UP") return 0x26;
+    if (n == "DOWN") return 0x28;
+    if (n == "LEFT") return 0x25;
+    if (n == "RIGHT") return 0x27;
+    if (n == "ENTER" || n == "RETURN") return 0x0D;
+    if (n == "TAB") return 0x09;
+    if (n == "SHIFT") return 0x10;
+    if (n == "CTRL" || n == "CONTROL") return 0x11;
     if (n.size() == 1 && n[0] >= 'A' && n[0] <= 'Z') return n[0];
     if (n.size() == 1 && n[0] >= '0' && n[0] <= '9') return n[0];
     if (n.size() >= 2 && n[0] == 'F') {
         int f = std::atoi(n.c_str() + 1);
-        if (f >= 1 && f <= 12) return VK_F1 + (f - 1);
+        if (f >= 1 && f <= 12) return 0x70 + (f - 1);
     }
     return 0x20; // Space fallback
 }
@@ -292,7 +307,12 @@ void start(std::string const& devicePattern) {
         if (g_devicePattern == devicePattern) return;
         g_stopFlag->store(true);
         if (g_thread.joinable()) g_thread.join();
+    } else {
+        // Поток мог завершиться сам (микрофон не открылся): повторяем не чаще раза в 3 с.
+        auto failed = g_lastFailMs.load();
+        if (failed != 0 && nowMsImpl() - failed < 3000) return;
     }
+    if (g_thread.joinable()) g_thread.join();  // завершившийся поток нужно join-нуть до нового
     g_devicePattern = devicePattern;
     g_stopFlag = std::make_shared<std::atomic<bool>>(false);
     g_thread = std::thread(micThreadMain, g_stopFlag, devicePattern);

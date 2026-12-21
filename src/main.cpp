@@ -58,6 +58,9 @@ private:
         // dB -> linear approx: 10^(dB/20)
         float minDb = static_cast<float>(mod->getSettingValue<int64_t>("min-level-db"));
         c.minLevel.store(std::pow(10.f, minDb / 20.f));
+        c.sharpness.store(static_cast<float>(mod->getSettingValue<double>("sharpness")));
+        c.filterHz.store(static_cast<int>(mod->getSettingValue<int64_t>("filter-hz")));
+        c.confirmMs.store(static_cast<int>(mod->getSettingValue<int64_t>("confirm-ms")));
         c.cooldownMs.store(static_cast<int>(mod->getSettingValue<int64_t>("cooldown-ms")));
         c.holdMs.store(static_cast<int>(mod->getSettingValue<int64_t>("hold-ms")));
         c.extendHold.store(mod->getSettingValue<bool>("extend-hold"));
@@ -86,15 +89,20 @@ private:
                 // Game click mode
                 auto* pl = PlayLayer::get();
                 if (pl) {
-                    bool p1 = (m_target == "Player 1" || m_target == "Both");
-                    bool p2 = (m_target == "Player 2" || m_target == "Both");
-                    if (p1) pl->handleButton(true, 1, true);
-                    if (p2) pl->handleButton(true, 1, false);
-                    m_heldP1 = p1;
-                    m_heldP2 = p2;
-                    m_holding = true;
-                    m_holdLayer = pl;
-                    m_releaseAt = now + c.holdMs.load();
+                    if (m_holding && pl == m_holdLayer) {
+                        // Кнопка уже зажата: второй раз не нажимаем, только продлеваем удержание.
+                        if (c.extendHold.load()) m_releaseAt = now + c.holdMs.load();
+                    } else {
+                        bool p1 = (m_target == "Player 1" || m_target == "Both");
+                        bool p2 = (m_target == "Player 2" || m_target == "Both");
+                        if (p1) pl->handleButton(true, 1, true);
+                        if (p2) pl->handleButton(true, 1, false);
+                        m_heldP1 = p1;
+                        m_heldP2 = p2;
+                        m_holding = true;
+                        m_holdLayer = pl;
+                        m_releaseAt = now + c.holdMs.load();
+                    }
                 }
             }
             // keyMode already pressed in mic thread

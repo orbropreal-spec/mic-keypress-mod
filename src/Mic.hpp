@@ -12,19 +12,22 @@ namespace micmod {
 
 // Снимок настроек: пишет главный поток, читает поток микрофона.
 struct Config {
-    std::atomic<float> ratio{6.0f};       // порог = шум * ratio
-    std::atomic<float> minLevel{0.008f};  // абсолютный минимум (линейный, 0..1)
-    std::atomic<int> cooldownMs{130};     // «мёртвое время» после срабатывания
-    std::atomic<int> holdMs{100};         // сколько держать кнопку
-    std::atomic<bool> extendHold{true};   // новый щелчок продлевает удержание
-    std::atomic<bool> keyMode{false};     // true: нажимать клавишу Windows из потока микрофона
-    std::atomic<int> vk{0x20};            // виртуальный код клавиши для keyMode
+    std::atomic<float> ratio{4.0f};        // порог = фон * ratio
+    std::atomic<float> minLevel{0.0025f};  // абсолютный минимум (линейный RMS 1-мс кадра, 0..1)
+    std::atomic<float> sharpness{2.5f};    // насколько громче, чем 3..9 мс назад (<=1 = выкл.)
+    std::atomic<int> filterHz{1500};       // фильтр высоких частот
+    std::atomic<int> confirmMs{6};         // проверка затухания после фронта (0 = выкл.)
+    std::atomic<int> cooldownMs{130};      // «мёртвое время» после срабатывания
+    std::atomic<int> holdMs{100};          // сколько держать кнопку
+    std::atomic<bool> extendHold{true};    // новый щелчок продлевает удержание
+    std::atomic<bool> keyMode{false};      // true: нажимать клавишу Windows из потока микрофона
+    std::atomic<int> vk{0x20};             // виртуальный код клавиши для keyMode
 };
 
 // Результаты работы: пишет поток микрофона, читает главный поток.
 struct State {
     std::atomic<bool> micOpen{false};
-    std::atomic<float> levelDb{-90.f};      // громкость блока после фильтра (дБ)
+    std::atomic<float> levelDb{-90.f};      // пик громкости за ~100 мс после фильтра (дБ)
     std::atomic<float> floorDb{-90.f};      // оценка шума (дБ)
     std::atomic<float> thresholdDb{-90.f};  // текущий порог (дБ)
     std::atomic<std::uint32_t> clickCount{0};
