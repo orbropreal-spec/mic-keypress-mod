@@ -29,9 +29,18 @@ jobs:
           name: mic-keypress-gd-2.2091
           path: ${{ steps.build.outputs.build-output }}
 
-      # Тег vX.Y.Z -> GitHub-релиз с .geode: это прямая ссылка для Geode Index.
-      - name: Publish GitHub release
+      # Тег vX.Y.Z: прикрепляем .geode к GitHub-релизу (если релиза ещё нет, создаём его).
+      # Прямая ссылка на этот файл нужна для Geode Index.
+      - name: Attach .geode to the GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME "${{ steps.build.outputs.build-output }}" --title "Mic Keypress $env:GITHUB_REF_NAME" --notes-file changelog.md --verify-tag
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $file = "${{ steps.build.outputs.build-output }}"
+          gh release view $tag --json tagName 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $file --clobber
+          } else {
+            gh release create $tag $file --title "Mic Keypress $tag" --notes-file changelog.md --verify-tag
+          }
