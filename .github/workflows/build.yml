@@ -3,8 +3,8 @@ name: Build Geode Mod
 on:
   workflow_dispatch:
   push:
-    branches:
-      - "**"
+    branches-ignore:
+      - built
     tags:
       - "v*"
 
@@ -44,3 +44,23 @@ jobs:
           } else {
             gh release create $tag $file --title "Mic Keypress $tag" --notes-file changelog.md --verify-tag
           }
+
+      # Кладёт готовый .geode в отдельную ветку "built", чтобы его можно было
+      # забрать обычным git, без скачивания артефактов. Должен идти последним:
+      # шаг пересоздаёт рабочую папку.
+      - name: Publish .geode to branch "built"
+        shell: bash
+        env:
+          GEODE_FILE: ${{ steps.build.outputs.build-output }}
+        run: |
+          mkdir -p ../geode-out
+          cp "$GEODE_FILE" ../geode-out/ || cp output/*.geode ../geode-out/
+          ls -l ../geode-out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan built
+          git rm -rf --quiet .
+          cp ../geode-out/*.geode .
+          git add ./*.geode
+          git commit -m "Built .geode"
+          git push --force origin built
