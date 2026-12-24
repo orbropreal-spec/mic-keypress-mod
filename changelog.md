@@ -1,3 +1,11 @@
+# v1.2.0
+
+- Hears more key sounds: lower threshold and minimum level, softer attack check.
+- Much fewer presses from voice: every sound is checked by a small built-in neural network trained on keyboard and speech recordings.
+- New setting **Voice filter** (0-100). "Decay check" was removed.
+- The meter shows "voice (skipped)" when a sound was rejected.
+- Some settings were renamed, so the new default values apply automatically.
+
 # v1.1.0
 
 - Settings and descriptions are now in English (GD fonts have no Cyrillic, so Russian text did not show up).

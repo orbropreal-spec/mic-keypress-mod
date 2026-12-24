@@ -212,13 +212,15 @@ void micThreadMain(std::shared_ptr<std::atomic<bool>> stop, std::string devicePa
         p.sharpness = g_config.sharpness.load();
         p.cooldownMs = g_config.cooldownMs.load();
         p.filterHz = static_cast<float>(g_config.filterHz.load());
-        p.confirmMs = g_config.confirmMs.load();
+        p.voiceFilter = g_config.voiceFilter.load();
 
         for (int guard = 0; guard < NUM_BUFFERS && isDone(headers[next]); ++guard) {
             WAVEHDR& h = headers[next];
             int n = std::min(blockSamples, static_cast<int>(h.dwBytesRecorded / 2));
             for (int i = 0; i < n; ++i) fbuf[i] = buffers[next][i] / 32768.f;
+            auto rejectedBefore = det.rejectedCount();
             det.process(fbuf.data(), n, p, onClick);
+            if (det.rejectedCount() != rejectedBefore) g_state.lastRejectMs.store(nowMsImpl());
 
             // Важно: флаги не трогаем (WHDR_PREPARED должен остаться), иначе Windows вернёт WAVERR_UNPREPARED.
             h.dwBytesRecorded = 0;

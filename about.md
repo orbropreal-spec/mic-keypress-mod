@@ -7,13 +7,13 @@ Listens to your **microphone** and catches the **click of a key**. No keyboard n
 1. Allow desktop apps to use the microphone: *Windows Settings -> Privacy -> Microphone*.
 2. Enter a level. A `MIC ...` line appears in the top left corner: the loudest recent sound, the noise level and the threshold (all in dB).
 3. Press a key on the unplugged keyboard. `CLICK!` should flash on that line and the player jumps.
-4. If clicks are missed, lower **Threshold** or **Minimum level**. If it reacts to other sounds, raise them, or raise **Sharpness**.
+4. If clicks are missed, lower **Voice filter**, **Threshold** or **Minimum level**. If voice still presses, raise **Voice filter**.
+5. In Windows turn **off** noise suppression / audio enhancements for your microphone. These filters keep voice and remove key clicks.
 
 ## How clicks are found
 
-- A high-pass filter removes desk thumps and rumble.
-- Sound is measured every millisecond and compared with the background noise of the last 60 ms, so a rising noise level does not cause false clicks.
-- A click must appear suddenly and then fade fast. Voice and music usually do not, and are ignored (**Sharpness**, **Decay check**).
+- A high-pass filter removes desk thumps and rumble, then every sudden sound is noticed.
+- A small neural network listens for 10 ms and decides: key or voice. It is not perfect: some consonants sound like a click.
 - Headphones help a lot: GD music coming out of speakers can be heard by the microphone.
 
 ## Modes

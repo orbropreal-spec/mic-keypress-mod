@@ -175,12 +175,12 @@ static Score score(Signal const& s, std::vector<double> const& trig) {
 
 int main(int argc, char** argv) {
     DetectorParams p;  // значения по умолчанию из mod.json v1.1.0
-    p.ratio = 4.f;
-    p.minLevel = dbToLin(-52.f);
-    p.sharpness = 2.5f;
+    p.ratio = 2.5f;              // значения по умолчанию из mod.json v1.2.0
+    p.minLevel = dbToLin(-62.f);
+    p.sharpness = 1.6f;
     p.cooldownMs = 130;
-    p.filterHz = 1500.f;
-    p.confirmMs = (argc > 1) ? std::atoi(argv[1]) : 6;   // ./detector_test 0  = без проверки затухания
+    p.filterHz = 1200.f;
+    p.voiceFilter = (argc > 1) ? std::atoi(argv[1]) : 60;   // ./detector_test 0  = без фильтра голоса
 
     std::vector<Scenario> scs = {
         {"тихая комната, громкие нажатия",     -66.f, -14.f},
@@ -194,7 +194,7 @@ int main(int argc, char** argv) {
         {"почти цифровая тишина, нажатия",     -90.f, -30.f},
     };
 
-    std::printf("проверка затухания: %d мс (0 = выкл.)\n", p.confirmMs);
+    std::printf("фильтр голоса: %d (0 = выкл.)\n", p.voiceFilter);
     std::printf("%-40s | %-22s | %-22s\n", "сценарий (40 с, ~35 нажатий)", "СТАРЫЙ: пойм./ложн.", "НОВЫЙ: пойм./ложн.");
     std::printf("-----------------------------------------+------------------------+-----------------------\n");
 

@@ -12,11 +12,11 @@ namespace micmod {
 
 // Снимок настроек: пишет главный поток, читает поток микрофона.
 struct Config {
-    std::atomic<float> ratio{4.0f};        // порог = фон * ratio
-    std::atomic<float> minLevel{0.0025f};  // абсолютный минимум (линейный RMS 1-мс кадра, 0..1)
-    std::atomic<float> sharpness{2.5f};    // насколько громче, чем 3..9 мс назад (<=1 = выкл.)
-    std::atomic<int> filterHz{1500};       // фильтр высоких частот
-    std::atomic<int> confirmMs{6};         // проверка затухания после фронта (0 = выкл.)
+    std::atomic<float> ratio{2.5f};        // порог = фон * ratio
+    std::atomic<float> minLevel{0.0008f};  // абсолютный минимум (линейный RMS 1-мс кадра, 0..1)
+    std::atomic<float> sharpness{1.6f};    // насколько громче, чем 3..9 мс назад (<=1 = выкл.)
+    std::atomic<int> filterHz{1200};       // фильтр высоких частот
+    std::atomic<int> voiceFilter{60};      // строгость фильтра голоса 0..100 (0 = выкл.)
     std::atomic<int> cooldownMs{130};      // «мёртвое время» после срабатывания
     std::atomic<int> holdMs{100};          // сколько держать кнопку
     std::atomic<bool> extendHold{true};    // новый щелчок продлевает удержание
@@ -32,6 +32,7 @@ struct State {
     std::atomic<float> thresholdDb{-90.f};  // текущий порог (дБ)
     std::atomic<std::uint32_t> clickCount{0};
     std::atomic<std::int64_t> lastClickMs{0};
+    std::atomic<std::int64_t> lastRejectMs{0};  // когда звук отброшен как «не клавиша»
 };
 
 Config& config();

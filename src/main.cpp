@@ -54,13 +54,13 @@ private:
         m_showMeter = mod->getSettingValue<bool>("show-meter");
         m_target = mod->getSettingValue<std::string>("target");
 
-        c.ratio.store(static_cast<float>(mod->getSettingValue<double>("sensitivity")));
+        c.ratio.store(static_cast<float>(mod->getSettingValue<double>("threshold")));
         // dB -> linear approx: 10^(dB/20)
-        float minDb = static_cast<float>(mod->getSettingValue<int64_t>("min-level-db"));
+        float minDb = static_cast<float>(mod->getSettingValue<int64_t>("quietest-db"));
         c.minLevel.store(std::pow(10.f, minDb / 20.f));
-        c.sharpness.store(static_cast<float>(mod->getSettingValue<double>("sharpness")));
-        c.filterHz.store(static_cast<int>(mod->getSettingValue<int64_t>("filter-hz")));
-        c.confirmMs.store(static_cast<int>(mod->getSettingValue<int64_t>("confirm-ms")));
+        c.sharpness.store(static_cast<float>(mod->getSettingValue<double>("attack")));
+        c.filterHz.store(static_cast<int>(mod->getSettingValue<int64_t>("highpass-hz")));
+        c.voiceFilter.store(static_cast<int>(mod->getSettingValue<int64_t>("voice-filter")));
         c.cooldownMs.store(static_cast<int>(mod->getSettingValue<int64_t>("cooldown-ms")));
         c.holdMs.store(static_cast<int>(mod->getSettingValue<int64_t>("hold-ms")));
         c.extendHold.store(mod->getSettingValue<bool>("extend-hold"));
@@ -141,9 +141,10 @@ private:
         if (!st.micOpen.load()) {
             std::snprintf(buf, sizeof(buf), "MIC: no microphone");
         } else {
+            bool voice = !flash && (micmod::nowMs() - st.lastRejectMs.load()) < 180;
             std::snprintf(buf, sizeof(buf), "MIC %.0f dB | noise %.0f | thr %.0f%s",
                 st.levelDb.load(), st.floorDb.load(), st.thresholdDb.load(),
-                flash ? "  CLICK!" : "");
+                flash ? "  CLICK!" : voice ? "  voice (skipped)" : "");
         }
         lbl->setString(buf);
         lbl->setColor(flash ? ccColor3B{80, 255, 120} : ccColor3B{255, 255, 255});

@@ -5,7 +5,7 @@
 	},
 	"id": "orbrop.mic-keypress",
 	"name": "Mic Keypress",
-	"version": "v1.1.0",
+	"version": "v1.2.0",
 	"developer": "OrbRop",
 	"description": "Listens to the microphone: a key click (even from an unplugged keyboard) presses the jump button for a short moment.",
 	"tags": [
@@ -67,11 +67,23 @@
 			"description": "If a click arrives while the button is held, the hold timer restarts.",
 			"default": true
 		},
-		"sensitivity": {
+		"voice-filter": {
+			"type": "int",
+			"name": "Voice filter",
+			"description": "How strictly voice is rejected. Higher = fewer presses from talking, but a few weak key clicks may be missed. 0 = off (fastest, reacts to any sharp sound).",
+			"default": 60,
+			"min": 0,
+			"max": 100,
+			"control": {
+				"input": true,
+				"slider": true
+			}
+		},
+		"threshold": {
 			"type": "float",
 			"name": "Threshold (x noise)",
 			"description": "How many times louder than the background noise a click must be. Lower = more sensitive, but more false clicks.",
-			"default": 4.0,
+			"default": 2.5,
 			"min": 1.5,
 			"max": 40.0,
 			"control": {
@@ -79,11 +91,11 @@
 				"slider": true
 			}
 		},
-		"min-level-db": {
+		"quietest-db": {
 			"type": "int",
 			"name": "Minimum level (dB)",
-			"description": "Clicks quieter than this are ignored. Compare with the peak value in the MIC line shown in the level.",
-			"default": -52,
+			"description": "Sounds quieter than this are ignored. Lower = hears quieter keys.",
+			"default": -62,
 			"min": -80,
 			"max": -10,
 			"control": {
@@ -91,11 +103,11 @@
 				"slider": true
 			}
 		},
-		"sharpness": {
+		"attack": {
 			"type": "float",
 			"name": "Sharpness (x)",
-			"description": "A click must be this many times louder than the sound a few ms before it. Higher ignores voice and music. 1 = off.",
-			"default": 2.5,
+			"description": "A click must be this many times louder than the sound a few ms before it. Lower = hears more keys. 1 = off.",
+			"default": 1.6,
 			"min": 1.0,
 			"max": 10.0,
 			"control": {
@@ -103,23 +115,11 @@
 				"slider": true
 			}
 		},
-		"confirm-ms": {
-			"type": "int",
-			"name": "Decay check (ms)",
-			"description": "After a click-like jump the mod waits this long and checks that the sound dies down fast, like a real click. Rejects voice and music. 0 = off (about 6 ms faster).",
-			"default": 6,
-			"min": 0,
-			"max": 20,
-			"control": {
-				"input": true,
-				"slider": true
-			}
-		},
-		"filter-hz": {
+		"highpass-hz": {
 			"type": "int",
 			"name": "Filter (Hz)",
-			"description": "High-pass filter. Cuts desk thumps, rumble and low voices; key clicks are well above it.",
-			"default": 1500,
+			"description": "High-pass filter for finding clicks. Cuts desk thumps, rumble and low voices.",
+			"default": 1200,
 			"min": 300,
 			"max": 6000,
 			"control": {
